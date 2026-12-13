@@ -182,4 +182,53 @@ describe('CloudflareEmbeddingProvider (Unit Tests)', () => {
       InvalidEmbeddingResponseError
     );
   });
+
+  describe('Workers AI native binding mode (env.AI)', () => {
+    it('generates 1024-dim embedding using env.AI.run and AI Gateway option', async () => {
+      const dummyVector = createDummy1024Vector();
+      const mockRun = vi.fn().mockResolvedValue({
+        data: [dummyVector],
+        shape: [1, 1024],
+      });
+
+      const provider = CloudflareEmbeddingProvider.fromBinding(
+        { run: mockRun },
+        { gatewayId: 'semantic-phrase-validator' }
+      );
+
+      const result = await provider.generateEmbedding('  hello workers ai binding  ');
+
+      expect(result).toEqual(dummyVector);
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      expect(mockRun).toHaveBeenCalledWith(
+        '@cf/baai/bge-m3',
+        { text: ['hello workers ai binding'] },
+        { gateway: { id: 'semantic-phrase-validator' } }
+      );
+    });
+
+    it('retries transient errors on env.AI.run and succeeds on retry', async () => {
+      const dummyVector = createDummy1024Vector();
+      const mockRun = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Transient inference error'))
+        .mockResolvedValueOnce({ data: [dummyVector] });
+
+      const provider = CloudflareEmbeddingProvider.fromBinding({ run: mockRun });
+      const result = await provider.generateEmbedding('retry binding');
+
+      expect(result).toEqual(dummyVector);
+      expect(mockRun).toHaveBeenCalledTimes(2);
+    });
+
+    it('throws InvalidEmbeddingResponseError without retrying when binding returns invalid dimensions', async () => {
+      const mockRun = vi.fn().mockResolvedValue({ data: [new Array(128).fill(0.1)] });
+      const provider = CloudflareEmbeddingProvider.fromBinding({ run: mockRun });
+
+      await expect(provider.generateEmbedding('bad dim')).rejects.toThrow(
+        InvalidEmbeddingResponseError
+      );
+      expect(mockRun).toHaveBeenCalledTimes(1);
+    });
+  });
 });

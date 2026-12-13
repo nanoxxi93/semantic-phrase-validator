@@ -1,69 +1,84 @@
-import type { Request, Response, NextFunction } from 'express';
+import type { Context } from 'hono';
 import type { PhraseService } from '../services/phraseService.js';
+import { MalformedJsonError } from '../middlewares/errorHandler.js';
 import {
-  validatePhraseSchema,
-  createPhraseSchema,
-  listPhrasesQuerySchema,
+  createPhraseSchemas,
+  type PhraseSchemas,
 } from './phrase.schemas.js';
+
+async function parseJsonBody(c: Context): Promise<unknown> {
+  try {
+    return await c.req.json();
+  } catch {
+    throw new MalformedJsonError();
+  }
+}
 
 /**
  * Controller handling HTTP requests for phrase validation, creation, and listing.
  * Strictly adheres to constitutional separation of concerns: delegates domain logic to PhraseService.
  */
 export class PhraseController {
-  constructor(private readonly phraseService: PhraseService) {}
+  private readonly schemas: PhraseSchemas;
+
+  constructor(
+    private readonly phraseService: PhraseService,
+    schemas?: PhraseSchemas
+  ) {
+    this.schemas = schemas ?? createPhraseSchemas();
+  }
 
   /**
    * POST /api/phrases/validate
    * Validates phrase for semantic duplicate without persisting.
    */
-  public validate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const { text, model } = validatePhraseSchema.parse(req.body);
-      const result = await this.phraseService.validatePhrase(text, model);
+  public validate = async (c: Context): Promise<Response> => {
+    const rawBody = await parseJsonBody(c);
+    const { text, model } = this.schemas.validatePhraseSchema.parse(rawBody);
+    const result = await this.phraseService.validatePhrase(text, model);
 
-      res.status(200).json({
+    return c.json(
+      {
         success: true,
         data: result,
-      });
-    } catch (err) {
-      next(err);
-    }
+      },
+      200
+    );
   };
 
   /**
    * POST /api/phrases
    * Persists phrase as UNIQUE or CONFIRMED_DUPLICATE.
    */
-  public create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const { text, confirmDuplicate, model } = createPhraseSchema.parse(req.body);
-      const result = await this.phraseService.createPhrase(text, confirmDuplicate, model);
+  public create = async (c: Context): Promise<Response> => {
+    const rawBody = await parseJsonBody(c);
+    const { text, confirmDuplicate, model } = this.schemas.createPhraseSchema.parse(rawBody);
+    const result = await this.phraseService.createPhrase(text, confirmDuplicate, model);
 
-      res.status(201).json({
+    return c.json(
+      {
         success: true,
         data: result,
-      });
-    } catch (err) {
-      next(err);
-    }
+      },
+      201
+    );
   };
 
   /**
    * GET /api/phrases
    * Retrieves paginated list of catalog phrases with optional validation status filter.
    */
-  public list = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const { page, limit, status, model } = listPhrasesQuerySchema.parse(req.query);
-      const result = await this.phraseService.listPhrases(page, limit, status, model);
+  public list = async (c: Context): Promise<Response> => {
+    const query = c.req.query();
+    const { page, limit, status, model } = this.schemas.listPhrasesQuerySchema.parse(query);
+    const result = await this.phraseService.listPhrases(page, limit, status, model);
 
-      res.status(200).json({
+    return c.json(
+      {
         success: true,
         data: result,
-      });
-    } catch (err) {
-      next(err);
-    }
+      },
+      200
+    );
   };
 }

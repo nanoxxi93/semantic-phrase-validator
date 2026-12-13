@@ -1,8 +1,11 @@
-import { env } from '../config/env.js';
+import { validateEnv } from '../config/env.js';
+import { loadDotEnv } from '../config/loadDotEnv.js';
 import { HuggingFaceEmbeddingProvider } from '../providers/huggingFaceEmbeddingProvider.js';
 import { calculateCosineSimilarity } from '../utils/cosineSimilarity.js';
 
 async function main(): Promise<void> {
+  loadDotEnv();
+  const env = validateEnv(process.env);
   process.stdout.write('=====================================================\n');
   process.stdout.write('Prueba de Integración y Validación Semántica con Hugging Face\n');
   process.stdout.write('=====================================================\n');

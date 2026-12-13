@@ -65,6 +65,19 @@ describe('validateEnv', () => {
       expect(parsed.CLOUDFLARE_MODEL).toBe('@cf/baai/bge-large-en-v1.5');
     });
 
+    it('succeeds without CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN when hasAiBinding is true', () => {
+      const parsed = validateEnv(
+        {
+          ...baseValidEnv,
+          EMBEDDING_PROVIDER: 'cloudflare',
+        },
+        { hasAiBinding: true }
+      );
+
+      expect(parsed.EMBEDDING_PROVIDER).toBe('cloudflare');
+      expect(parsed.CLOUDFLARE_MODEL).toBe('@cf/baai/bge-m3');
+    });
+
     it('throws error when CLOUDFLARE_ACCOUNT_ID is missing', () => {
       expect(() =>
         validateEnv({

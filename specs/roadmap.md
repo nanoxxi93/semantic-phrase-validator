@@ -1,7 +1,7 @@
 # Hoja de ruta (Roadmap)
 
 > **Versión publicada:** Ninguna  
-> **Estado actual:** Fase 5 (005-cloudflare-workers-ai-embeddings) en curso (refinamiento de especificación de frontend e integración)
+> **Estado actual:** Fase 6 (006-cloudflare-workers-hono-migration) en curso — Migración del backend a Cloudflare Workers + Hono y unificación con Static Assets
 
 ---
 
@@ -79,9 +79,10 @@ Consolidación final del proyecto, verificación integral de calidad, arquitectu
 ## Tareas Sueltas
 
 ### En curso
-- [005-cloudflare-workers-ai-embeddings](2026-11-10-005-cloudflare-workers-ai-embeddings/) — Integración de Cloudflare Workers AI con modelo BGE-M3 (`@cf/baai/bge-m3`) como proveedor de embeddings de capa gratuita, soporte para 1024 dimensiones, similitud dinámica y refinamiento de frontend.
+- [006-cloudflare-workers-hono-migration](2026-12-13-006-cloudflare-workers-hono-migration/) — Migración del backend de Fly.io (Express + Node) a Cloudflare Workers (Hono + `@neondatabase/serverless` + `env.AI`), unificando SPA y API bajo `semantic-phrase-validator.harima.top`.
 
 ### Completadas
+- [005-cloudflare-workers-ai-embeddings](2026-11-10-005-cloudflare-workers-ai-embeddings/) — Integración de Cloudflare Workers AI con modelo BGE-M3 (`@cf/baai/bge-m3`) como proveedor de embeddings de capa gratuita, soporte para 1024 dimensiones, similitud dinámica y refinamiento de frontend.
 - [004-documentation-and-evidence](2026-10-21-004-documentation-and-evidence/) — Documentación integral del monorepo, guía de ejecución local, script SQL consolidado, evidencia de inferencia con Hugging Face y auditoría de cierre para el despliegue del sistema (Fase 4).
 - [003-phrase-validator-ui](2026-10-21-003-phrase-validator-ui/) — Interfaz de usuario reactiva con Vue 3, Vite y Tailwind CSS, implementando la máquina de estados de validación semántica, alertas de duplicados y catálogo paginado (Fase 3).
 - [002.1-app-composition-root](2026-10-21-002-1-app-composition-root/) — Centralización del Composition Root en Express Core (`app.ts`) y pureza de rutas.

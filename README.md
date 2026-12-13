@@ -1,18 +1,18 @@
 # Semantic Phrase Validator
 
-Aplicación web Fullstack AI tipo lista de oraciones cortas con detección proactiva de duplicados semánticos previos a la persistencia. La solución analiza el significado conceptual de cada frase mediante embeddings densos generados por Hugging Face y cálculo de similitud coseno frente a un umbral configurable (0.80), permitiendo al usuario pre-validar oraciones, recibir alertas visuales y confirmar o cancelar el guardado de duplicados.
+Aplicación web Fullstack AI tipo lista de oraciones cortas con detección proactiva de duplicados semánticos previos a la persistencia. La solución analiza el significado conceptual de cada frase mediante embeddings densos (**Cloudflare Workers AI BGE-M3** de 1024 dimensiones o **Hugging Face MiniLM-L12-v2** de 384 dimensiones) y cálculo de similitud coseno frente a un umbral configurable (`0.80`), permitiendo al usuario pre-validar oraciones, recibir alertas visuales y confirmar o cancelar el guardado de duplicados.
 
-El proyecto está construido como un **monorepo desacoplado** bajo la metodología **Spec-Driven Development (SDD)**, con una arquitectura limpia por capas (Clean Architecture / Hexagonal) y más de **100 tests automatizados**.
+El proyecto está construido como un **monorepo unificado** bajo la metodología **Spec-Driven Development (SDD)**, desplegable en un único **Cloudflare Worker** (`https://semantic-phrase-validator.harima.top`) con **Workers Static Assets** y **Hono**, logrando cero cold start a costo \$0.
 
 ---
 
 ## 🧭 Navegación Rápida del Monorepo
 
-Para documentación detallada y especializada por servicio, consulta los portales técnicos dedicados:
+Para documentación detallada y especializada por área, consulta:
 
-- 🖥️ **[Portal Frontend (SPA en Vue 3)](./frontend/README.md):** Arquitectura de componentes, Tailwind CSS, máquina de estados finita (`usePhraseValidation`), catálogo reactivo y pruebas de interfaz con Vue Test Utils.
-- ⚙️ **[Portal Backend (REST API en Express)](./backend/README.md):** Catálogo formal de endpoints REST, esquemas de validación Zod, persistencia con Drizzle ORM, seguridad (Rate Limiting, límites de 10 KB) y scripts de Hugging Face.
-- 📐 **[Especificaciones y Gobernanza SDD](./specs/README.md):** Metodología Spec-Driven Development, misión del producto, constitución innegociable, decisiones técnicas y hoja de ruta.
+- 🖥️ **[Portal Frontend (SPA en Vue 3)](./frontend/README.md):** Arquitectura de componentes, Tailwind CSS, máquina de estados (`usePhraseValidation`), selector multi-modelo, catálogo reactivo y pruebas con Vue Test Utils.
+- ⚙️ **[Portal Backend (Hono en Cloudflare Workers)](./backend/README.md):** Catálogo de endpoints REST, validación Zod, persistencia con Drizzle ORM, caché LRU y scripts de prueba de IA.
+- 📐 **[Especificaciones y Gobernanza SDD](./specs/README.md):** Metodología Spec-Driven Development, misión del producto, constitución, decisiones técnicas y hoja de ruta.
 
 ---
 
@@ -20,259 +20,190 @@ Para documentación detallada y especializada por servicio, consulta los portale
 
 | Capa | Tecnología | Justificación Técnica |
 |---|---|---|
-| **Frontend** | Vue 3 (`<script setup>`, TypeScript) + Vite | Reactividad atómica, excelente encapsulación de lógica en composables y compilación ultrarrápida. |
-| **Estilos UI** | Tailwind CSS v3 | Construcción declarativa con clases utilitarias, microinteracciones y cero estilos CSS redundantes. |
-| **Backend** | Node.js (v24+ / v20.19+) + Express + TypeScript | Runtime de alto rendimiento para I/O asíncrono, con tipado estático estricto (`"strict": true`, cero `any`). |
-| **Validación de Datos** | Zod | Esquemas tipados seguros tanto para runtime (body/query parsing) como para inferencia estática de TypeScript. |
-| **Base de Datos** | PostgreSQL 17 + Drizzle ORM | Schema-as-code tipado en TypeScript nativo, almacenamiento vectorial en `JSONB` y migraciones reproducibles. |
-| **Motor de IA** | SDK `@huggingface/inference` | Feature Extraction serverless utilizando el modelo multilingüe `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`. |
-| **Caché en Memoria** | `lru-cache` | Almacenamiento LRU de vectores para reducir latencias de inferencia de ~250ms a <2ms y optimizar saldo de API. |
-| **Testing** | Vitest + `@vue/test-utils` + Supertest | Suite de testing ultrarrápida con 101 pruebas automatizadas cubriendo capas unitarias, integración y UI. |
-| **Contenedores** | Docker Compose | Contenedor local reproducible de PostgreSQL 17 para desarrollo y tests de integración. |
+| **Plataforma Edge** | Cloudflare Workers + Workers Static Assets | Ejecución unificada (SPA + `/api/*`) bajo el mismo dominio sin cold starts ni costos fijos. |
+| **Frontend** | Vue 3 (`<script setup>`, TypeScript) + Vite | Reactividad atómica, encapsulación de lógica en composables y build estático servido por `ASSETS`. |
+| **Estilos UI** | Tailwind CSS v3 | Construcción declarativa con clases utilitarias y cero estilos CSS redundantes. |
+| **Backend HTTP** | Hono + TypeScript (Web Standard) | Framework ultraligero nativo para `fetch(request, env, ctx)` con `secureHeaders`, `cors` y `bodyLimit` sin dependencias Node. |
+| **Validación de Datos** | Zod | Esquemas tipados para runtime (payloads, query params y `validateEnv`) e inferencia estática en TypeScript (`"strict": true`). |
+| **Base de Datos** | PostgreSQL 17 (Neon) + Drizzle ORM (`@neondatabase/serverless` + `drizzle-orm/neon-http`) | Driver HTTP serverless sin estado compatible con Workers; `drizzle-kit` y `pg` (solo dev) mantienen migraciones locales reproducibles. |
+| **Motores de IA** | Cloudflare Workers AI (`@cf/baai/bge-m3`, 1024d) + AI Gateway y Hugging Face (`MiniLM-L12-v2`, 384d) | Binding nativo `env.AI` en producción con fallback REST para CLI y soporte multi-modelo aislado por columna `embedding_model`. |
+| **Rate Limiting** | Cloudflare Rate Limiting bindings (`ratelimits`) + fallback en memoria | Cuotas por IP en el edge (`30 req/60s` inferencia, `100 req/60s` lectura) y limitador por isolate en Vitest/dev. |
+| **Caché en Memoria** | `lru-cache` | Almacenamiento LRU por isolate para reutilizar vectores entre validación y guardado y ahorrar neuronas/cuota. |
+| **Testing** | Vitest + `@vue/test-utils` + Hono `app.request()` | Pruebas unitarias, HTTP Web Standard y de componentes Vue sin llamadas de red externas. |
+| **Contenedores (Local)** | Docker Compose | Contenedor local opcional de PostgreSQL 17 para desarrollo offline y pruebas de integración. |
 
 ---
 
 ## 📋 Prerrequisitos de Sistema
 
-- **Node.js:** Versión LTS `>= 20.19.0` o `v24.x` instalada ([nodejs.org](https://nodejs.org/)).
+- **Node.js:** Versión LTS `>= 20.19.0` o `v24.x` ([nodejs.org](https://nodejs.org/)).
 - **npm:** Versión `>= 10.x`.
-- **Docker y Docker Compose:** Para inicializar el contenedor local de PostgreSQL 17 ([docker.com](https://www.docker.com/)).
-- **Credenciales de Hugging Face (Opcional para pruebas):** Para ejecutar inferencia real en caliente, se requiere una cuenta con saldo activo y token de acceso en [huggingface.co](https://huggingface.co/settings/tokens).
-  > *Nota:* Para ejecutar la suite completa de 101 tests automatizados (`npm run test:monorepo`), **no se requiere conexión a internet ni saldo en Hugging Face**, ya que el sistema implementa una arquitectura basada en inversión de dependencias con un `MockEmbeddingProvider` determinista.
+- **Cuenta de Cloudflare (para `wrangler dev` con `env.AI` y `wrangler deploy`):** Autenticada con `npx wrangler login`.
+- **Base de datos PostgreSQL:** Instancia en **Neon** (recomendado para Worker/HTTP) o contenedor local con **Docker Compose** para migraciones/tests locales.
+  > *Nota:* Para ejecutar las suites unitarias y de frontend (`npm run test:unit` y `npm run test:frontend`), **no se requiere conexión a internet, base de datos ni credenciales de IA**, ya que se utilizan `MockEmbeddingProvider` y repositorios simulados.
 
 ---
 
 ## 🚀 Guía de Instalación y Puesta en Marcha Rápida
-
-Sigue estos 5 pasos para poner en marcha el proyecto completo en tu entorno local:
 
 ### 1. Clonar el repositorio e instalar dependencias
 ```bash
 git clone <url-del-repositorio>
 cd semantic-phrase-validator
 
-# Instala las dependencias del monorepo, backend y frontend en un solo paso:
 npm install
 ```
 
 ### 2. Configurar variables de entorno
-Copia las plantillas de configuración en sus respectivos subdirectorios:
 
-**En Linux / macOS / Git Bash:**
-```bash
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env
-```
+El Worker en Cloudflare **no usa `.env`**: recibe sus variables públicas desde [`wrangler.jsonc`](./wrangler.jsonc) y sus secretos desde **`.dev.vars`** (en local) o `wrangler secret put` (en producción). Los archivos `.env` solo se usan para scripts CLI en Node.js (`db:migrate`, `test:cf`, `test:hf`, tests de integración):
 
-**En Windows PowerShell:**
-```powershell
-Copy-Item backend\.env.example backend\.env
-Copy-Item frontend\.env.example frontend\.env
-```
+1. **Para el Worker local (`wrangler dev`):** crea `.dev.vars` en la raíz del proyecto:
+   ```ini
+   DATABASE_URL=postgresql://usuario:password@ep-xxx.sa-east-1.aws.neon.tech/neondb?sslmode=require
+   # Opcional (solo si deseas habilitar también el modelo de Hugging Face):
+   # HF_TOKEN=hf_tu_token
+   ```
+2. **Para migraciones y scripts CLI (`backend/.env`, opcional si usas Docker o CLI):**
+   ```powershell
+   # Windows PowerShell
+   Copy-Item backend\.env.example backend\.env
+   ```
+   ```bash
+   # Linux / macOS / Git Bash
+   cp backend/.env.example backend/.env
+   ```
+3. **Frontend (`frontend/.env`, opcional):** en desarrollo y producción usa same-origin (`/api`) por defecto cuando `VITE_API_BASE_URL` está vacío o ausente.
 
-> *Si dispones de un token de Hugging Face con saldo activo, configúralo en `backend/.env` en la variable `HF_TOKEN`. De lo contrario, puedes conservar el token por defecto para desarrollo con base de datos local y tests.*
-
-### 3. Iniciar la Base de Datos con Docker Compose
-Levanta el contenedor de PostgreSQL 17 en segundo plano:
-```bash
-docker compose up -d
-```
-*(El servicio expondrá PostgreSQL en `localhost:5432` con usuario `postgres`, contraseña `postgrespassword` y base de datos `semantic_phrases`).*
-
-### 4. Inicializar el Esquema de Base de Datos
-Tienes dos alternativas directas:
-
-- **Opción A (Recomendada con Drizzle ORM):**
+### 3. Inicializar Base de Datos y Migraciones
+- **Con Neon (remoto) o Postgres local:** asegúrate de tener `DATABASE_URL` en `backend/.env` (o en tu entorno) y ejecuta:
   ```bash
   npm run db:migrate
   ```
-- **Opción B (Directa mediante inyección SQL sin dependencias de Node):**
+- **Opcional con Docker Compose local (PostgreSQL 17):**
   ```bash
-  docker exec -i semantic_phrases_postgres psql -U postgres -d semantic_phrases < scripts/schema.sql
+  docker compose up -d
+  npm run db:migrate
+  # Alternativa SQL directa sin Node:
+  # docker exec -i semantic_phrases_postgres psql -U postgres -d semantic_phrases < scripts/schema.sql
   ```
 
-### 5. Iniciar la Aplicación en Modo Desarrollo
-Ejecuta el comando concurrente desde la raíz del monorepo:
+### 4. Iniciar la Aplicación en Modo Desarrollo
+Ejecuta desde la raíz del monorepo:
 ```bash
 npm run dev
 ```
 
-El sistema levantará ambos entornos en paralelo:
-- 🌐 **Frontend (SPA):** [http://localhost:5173](http://localhost:5173)
-- ⚙️ **Backend (API REST):** [http://localhost:3000](http://localhost:3000) (Sonda de salud en `http://localhost:3000/api/health`)
+Esto inicia en paralelo:
+- 🌐 **Frontend (Vite + proxy `/api`):** [http://localhost:5173](http://localhost:5173)
+- ⚙️ **Cloudflare Worker (`wrangler dev`):** [http://localhost:8787](http://localhost:8787) (Sonda de salud en `http://localhost:8787/api/health`)
 
 ---
 
-## 🔐 Variables de Entorno del Ecosistema
+## 🔐 Configuración y Variables de Entorno
 
-El sistema utiliza 13 variables de entorno tipadas y validadas con esquemas Zod:
+### A. Cloudflare Worker ([`wrangler.jsonc`](./wrangler.jsonc) + `.dev.vars` / Secrets)
 
-### Backend (`backend/.env`)
-| Variable | Tipo | Valor Predeterminado | Propósito |
-|---|:---:|:---:|---|
-| `DATABASE_URL` | String | `postgresql://postgres:postgrespassword@localhost:5432/semantic_phrases` | Cadena de conexión JDBC/PostgreSQL. |
-| `HF_TOKEN` | String | `hf_dummy_token_for_dev` | Token de Hugging Face para llamadas en caliente de inferencia. |
-| `HF_MODEL` | String | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Modelo de Feature Extraction multilingüe (vector de 384 dimensiones). |
-| `PORT` | Número | `3000` | Puerto HTTP donde escucha el servidor Express. |
-| `NODE_ENV` | Enum | `development` | Entorno de ejecución (`development`, `test`, `production`). |
-| `SIMILARITY_THRESHOLD` | Float | `0.80` | Umbral para clasificar una frase como duplicado semántico (0.80 = 80%). |
-| `TRUST_PROXY` | Número | `1` | Saltos de proxies inversos para detección de IP real del cliente. |
-| `EMBEDDING_CACHE_TTL_SECONDS` | Número | `3600` | Tiempo de vida (TTL) de vectores en la caché LRU en memoria (1 hora). |
-| `RATE_LIMIT_WINDOW_MS` | Número | `60000` | Ventana temporal de limitación de peticiones (1 minuto en ms). |
-| `RATE_LIMIT_INFERENCE_MAX` | Número | `30` | Límite máximo de llamadas por minuto para endpoints de inferencia. |
-| `RATE_LIMIT_READ_MAX` | Número | `100` | Límite máximo de llamadas por minuto para endpoints de consulta. |
-| `CORS_ORIGINS` | String | `http://localhost:5173,http://localhost:3000` | Orígenes HTTP autorizados para interactuar con la API. |
+| Nombre | Origen | Valor por Defecto | Propósito |
+|---|---|---|---|
+| `DATABASE_URL` | Secreto (`wrangler secret put` / `.dev.vars`) | — (obligatorio) | Cadena de conexión PostgreSQL (Neon). |
+| `AI` | Binding en `wrangler.jsonc` | `env.AI` | Binding nativo a Cloudflare Workers AI (no requiere API token en el Worker). |
+| `ASSETS` | Binding en `wrangler.jsonc` | `frontend/dist` | Sirve la SPA Vue 3; `/api/*` ejecuta primero al Worker (`run_worker_first`). |
+| `INFERENCE_RATE_LIMITER` / `READ_RATE_LIMITER` | Bindings `ratelimits` | `30/60s` y `100/60s` | Cuotas por IP en el edge. |
+| `EMBEDDING_PROVIDER` | `vars` en `wrangler.jsonc` | `cloudflare` | Proveedor predeterminado (`cloudflare` o `huggingface`). |
+| `CLOUDFLARE_MODEL` | `vars` en `wrangler.jsonc` | `@cf/baai/bge-m3` | Modelo Workers AI (1024 dimensiones). |
+| `CLOUDFLARE_GATEWAY_ID` | `vars` en `wrangler.jsonc` | `semantic-phrase-validator` | ID de AI Gateway asociado a las llamadas `env.AI.run`. |
+| `HF_MODEL` | `vars` en `wrangler.jsonc` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Modelo alternativo de Hugging Face (384 dimensiones). |
+| `HF_TOKEN` | Secreto (opcional) | — | Requerido solo si `EMBEDDING_PROVIDER=huggingface` o si se habilita ese modelo. |
+| `SIMILARITY_THRESHOLD` | `vars` en `wrangler.jsonc` | `0.80` | Umbral mínimo de similitud coseno para alertar duplicado. |
+| `EMBEDDING_CACHE_TTL_SECONDS` | `vars` en `wrangler.jsonc` | `3600` | TTL de la caché LRU por isolate (1 hora). |
+| `CORS_ORIGINS` | `vars` en `wrangler.jsonc` | `https://semantic-phrase-validator.harima.top,http://localhost:5173,http://localhost:8787` | Orígenes cross-origin permitidos (same-origin permitido automáticamente). |
 
-### Frontend (`frontend/.env`)
-| Variable | Tipo | Valor Predeterminado | Propósito |
-|---|:---:|:---:|---|
-| `VITE_API_BASE_URL` | String | `http://localhost:3000/api` | URL base de los endpoints REST del backend. |
+### B. Scripts CLI (`backend/.env`)
+Los comandos Node.js (`npm run db:migrate`, `npm run test:cf`, `npm run test:hf`, `npm run test:integration`) leen `backend/.env`. Para `npm run test:cf` fuera del Worker se requieren `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN` porque no hay binding `env.AI`.
 
-> ⚠️ **Sincronización:** Si modificas `PORT=3001` en `backend/.env`, debes actualizar obligatoriamente `VITE_API_BASE_URL=http://localhost:3001/api` en `frontend/.env`.
+### C. Frontend (`frontend/.env`)
+| Variable | Valor Predeterminado | Propósito |
+|---|---|---|
+| `VITE_API_BASE_URL` | `""` → `/api` | En producción y con el proxy de Vite resuelve automáticamente a `/api` (same-origin). |
 
 ---
 
-## 🏗️ Arquitectura del Sistema y Decisiones de Ingeniería
-
-El proyecto aplica una **Clean Architecture** unidireccional y desacoplada mediante inversión de dependencias:
+## 🏗️ Arquitectura del Sistema
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                                       FRONTEND                                         │
-│                      (Vue 3 + Vite + Tailwind CSS - Cloudflare Pages)                  │
+│              CLOUDFLARE WORKER UNIFICADO (semantic-phrase-validator.harima.top)        │
 │                                                                                        │
-│   ┌───────────────────────────┐         ┌──────────────────────────────────────────┐   │
-│   │   Componentes Visuales    │ <=====> │        Composables / State Machine       │   │
-│   │ (PhraseForm, AlertModal,  │         │ (usePhraseValidation, usePhraseCatalog)  │   │
-│   │        PhraseList)        │         │                                          │   │
-│   └───────────────────────────┘         └────────────────────┬─────────────────────┘   │
-└──────────────────────────────────────────────────────────────┼─────────────────────────┘
-                                                               │  HTTP REST (JSON)
-                                                               ▼
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                                       BACKEND                                          │
-│                         (Node.js + Express + TS - Fly.io)                              │
-│                                                                                        │
-│   ┌────────────────────────────────────────────────────────────────────────────────┐   │
-│   │ Controladores (Rutas: POST /validate, POST /phrases, GET /phrases)             │   │
-│   └────────────────────────────────────────┬───────────────────────────────────────┘   │
-│                                            ▼                                           │
-│   ┌────────────────────────────────────────────────────────────────────────────────┐   │
-│   │ Servicios (PhraseService - Reglas de Negocio, Umbral Semántico y Caché LRU)   │   │
-│   └───────────────┬───────────────────────────────────────────────┬────────────────┘   │
-│                   │                                               │                    │
-│                   ▼                                               ▼                    │
-│   ┌────────────────────────────────┐            ┌──────────────────────────────────┐   │
-│   │ Repositorios (Drizzle ORM)     │            │ Proveedores (EmbeddingProvider)  │   │
-│   └───────────────┬────────────────┘            └─────────────────┬────────────────┘   │
-└───────────────────┼───────────────────────────────────────────────┼────────────────────┘
-                    │                                               │
-                    ▼                                               ▼
-         ┌─────────────────────┐                     ┌──────────────────────────────┐
-         │     PostgreSQL      │                     │     Hugging Face API         │
-         │  (Docker / Neon)    │                     │  (Feature Extraction 384d)   │
-         │ (schema: 'phrases') │                     │ (paraphrase-multilingual...) │
-         └─────────────────────┘                     └──────────────────────────────┘
+│   Peticiones HTML / estáticos ──▶ Workers Static Assets (SPA Vue 3 + Tailwind CSS)     │
+│   Peticiones /api/*           ──▶ backend/src/worker.ts (run_worker_first: ["/api/*"]) │
+│                                        │                                               │
+│                                        ▼                                               │
+│                         Hono App (secureHeaders, cors, bodyLimit, rateLimiter)         │
+│                                        │                                               │
+│                                        ▼                                               │
+│                       Controllers (Zod) ──▶ PhraseService (Caché LRU + Similitud)      │
+│                                        │                                               │
+│                    ┌───────────────────┴───────────────────┐                           │
+│                    ▼                                       ▼                           │
+│       PhraseRepository (Drizzle)              EmbeddingProvider                        │
+│        (@neondatabase/serverless)        (env.AI + Gateway / Hugging Face)             │
+└────────────────────┬───────────────────────────────────────┬───────────────────────────┘
+                     ▼                                       ▼
+          ┌─────────────────────┐                 ┌──────────────────────────┐
+          │   PostgreSQL Neon   │                 │  Cloudflare Workers AI   │
+          │     (sa-east-1)     │                 │  (@cf/baai/bge-m3 1024d) │
+          └─────────────────────┘                 └──────────────────────────┘
 ```
 
-### Decisiones de Ingeniería Destacadas:
-1. **Cálculo de Similitud Coseno en Memoria Backend vs. Bases Vectoriales Externas:**
-   Para catálogos de hasta 10.000 oraciones cortas, el cálculo matemático lineal $O(N)$ en memoria de Node.js toma menos de **25 ms**, evitando la complejidad de infraestructura, latencias de red añadidas y costes de servicios vectoriales externos (Pinecone / Qdrant).
-2. **Optimización Dual: Cortocircuito Léxico y Caché LRU de Embeddings:**
-   - *Cortocircuito:* Si el usuario introduce una frase con texto idéntico a una existente (normalizada sin espacios superfluos ni diferencias de mayúsculas), el backend responde con score `1.0000` de forma instantánea (**0 llamadas a la IA y 0 coste de saldo**).
-   - *Caché LRU:* Si una frase ya fue evaluada en la última hora, su vector de 384 dimensiones se recupera de la RAM, reduciendo el tiempo de respuesta de **~250 ms a <2 ms**.
-3. **Proyección SQL Selectiva:**
-   Al consultar el catálogo paginado (`GET /api/phrases`), el repositorio excluye deliberadamente el vector de 384 números en punto flotante (`JSONB`), transmitiendo exclusivamente el texto, fecha, score y estado, minimizando drásticamente la transferencia de datos.
-4. **Protección DoS y Rate Limiting:**
-   Se restringe el cuerpo de las peticiones a un máximo de **10 KB** con Express y se limita la inferencia a 30 peticiones por minuto por dirección IP real.
+### Decisiones de Ingeniería Destacadas
+1. **Unificación Same-Origin en Workers Static Assets:** El frontend estático (`frontend/dist`) y la API Hono viven bajo el mismo Worker (`semantic-phrase-validator.harima.top`), eliminando preflights CORS en producción y cold starts de contenedores.
+2. **Aislamiento de Catálogo por Modelo (`embedding_model`):** Permite alternar entre BGE-M3 (1024d) y MiniLM (384d) desde la UI sin mezclar vectores de distinta dimensionalidad.
+3. **Optimización Dual: Cortocircuito Léxico y Caché LRU:** Coincidencias exactas normalizadas retornan `1.0000` sin llamadas a IA; consultas repetidas reutilizan la caché LRU en memoria del isolate.
+4. **Hardening Web Standard:** Límite de payload de **10 KB** (`413 PAYLOAD_TOO_LARGE`), validación estricta `application/json` (`415`), cabeceras `secureHeaders` y rate limiting en el edge (`429`).
 
 ---
 
-## 🤖 Evidencia Experimental de Integración con Hugging Face
-
-El sistema utiliza el modelo de lenguaje multilingüe [`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2) a través del SDK oficial `@huggingface/inference`.
-
-Para comprobar la inferencia real y el cálculo de similitud coseno en vivo contra los servidores de Hugging Face, ejecuta:
+## 🧪 Pruebas Automatizadas, Auditoría SDD y Despliegue
 
 ```bash
-npm run test:hf
-```
+# Pruebas unitarias del backend (66 tests: Hono, Worker, env, similitud, caché, providers)
+npm run test:unit
 
-### Resultados Experimentales Obtenidos y Verificados en Caliente:
+# Pruebas unitarias y de componentes Vue 3 (52 tests)
+npm run test:frontend
 
-```text
-=====================================================
-Prueba de Integración y Validación Semántica con Hugging Face
-Modelo: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
-=====================================================
-
-Resultados de Similitud Coseno:
------------------------------------------------------
-1. Coincidencia Idéntica:
-   Frase A: "Debo pagar la factura de la luz mañana"
-   Frase B: "debo pagar la factura de la luz mañana" (case-insensitive)
-   Score: 0.9993 (100% idéntica -> Duplicado detectado)
-
-2. Paráfrasis Conceptual (Sin vocabulario compartido):
-   Frase A: "Debo pagar la factura de la luz mañana"
-   Frase B: "Tengo que pagar el recibo de electricidad mañana"
-   Score: 0.8390 (Alta similitud semántica > Umbral 0.80 -> Duplicado detectado)
-
-3. Tema no relacionado:
-   Frase A: "Debo pagar la factura de la luz mañana"
-   Frase B: "La receta de pastel de chocolate lleva tres huevos"
-   Score: 0.1014 (Sin relación semántica < Umbral 0.80 -> Frase única aprobada)
------------------------------------------------------
-
-[EXITO] Inferencia y validación semántica completadas con éxito.
-```
-
----
-
-## 🧪 Pruebas Automatizadas y Calidad de Código
-
-El repositorio cuenta con **101 tests automatizados** distribuidos en todas las capas del software:
-
-```bash
-# 1. Ejecutar la totalidad de los 101 tests del monorepo en una sola pasada:
-npm run test:monorepo
-
-# 2. Ejecutar validación estática estricta de tipos (TypeScript sin emitir JS):
+# Verificación estricta de tipos (backend + frontend)
 npm run typecheck
 
-# 3. Comandos específicos por nivel de prueba:
-npm run test:unit         # Tests unitarios del backend (Vectores, caché LRU, servicios)
-npm run test:integration  # Tests de integración del backend (Supertest + DB + Rate Limiting)
-npm run test:frontend     # Tests unitarios y de componentes de Vue 3 (Vitest + Happy-DOM)
+# Validación de empaquetado de producción (build frontend + wrangler deploy --dry-run)
+npm run cf:deploy:dry
+
+# Auditorías SDD y constitucionales
+npm run validate:sdd
+npm run check:constitution
 ```
 
-### Validación Constitucional y de Especificaciones (SDD):
-```bash
-# Auditar cumplimiento de especificaciones formales (5 features auditadas):
-npm run validate:sdd
+*(Adicionalmente, `npm run test:integration` ejecuta pruebas de integración HTTP + DB contra una base de datos Postgres de prueba configurada en `DATABASE_URL` y `NODE_ENV!=production`.)*
 
-# Auditar reglas constitucionales (Cero secretos, no console.log, formato LF):
-npm run check:constitution
+### Despliegue a Producción en Cloudflare
+
+```bash
+# 1. Cargar secretos (solo la primera vez o al rotarlos)
+npx wrangler secret put DATABASE_URL
+# Opcional si deseas usar también Hugging Face:
+# npx wrangler secret put HF_TOKEN
+
+# 2. Compilar frontend y desplegar Worker unificado
+npm run build:frontend
+npx wrangler deploy
 ```
 
 ---
 
 ## 🔧 Solución de Problemas (Troubleshooting)
 
-- **Conflicto con el puerto de PostgreSQL (5432 ocupado):**
-  Si tu máquina anfitriona ya tiene una instancia local de PostgreSQL corriendo, modifica el puerto exterior en `docker-compose.yml`:
-  ```yaml
-  ports:
-    - "5433:5432"
-  ```
-  Y actualiza la cadena de conexión en `backend/.env`: `DATABASE_URL=postgresql://postgres:postgrespassword@localhost:5433/semantic_phrases`.
-- **Vite conmuta al puerto 5174 y bloquea por CORS:**
-  Si el puerto 5173 está en uso y Vite inicia en el 5174, agrega el nuevo puerto a la lista blanca en `backend/.env`:
-  ```env
-  CORS_ORIGINS=http://localhost:5173,http://localhost:5174,http://localhost:3000
-  ```
-  Y reinicia el backend para aplicar los cambios.
-- **Despliegue sin contenedor Docker:**
-  Puedes conectar el backend a cualquier base de datos PostgreSQL externa o administrada en la nube (ej. [Neon](https://neon.tech/), [Supabase](https://supabase.com/)) simplemente configurando su URL en la variable `DATABASE_URL` de `backend/.env` y ejecutando `npm run db:migrate`.
-- **Aviso de saldo en `npm run test:hf`:**
-  Si ejecutas el script de prueba en caliente de Hugging Face y recibes un aviso formativo sobre `HF_TOKEN`, puedes generar un token con permisos de lectura o inferencia en [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens) y recargar saldo en [huggingface.co/settings/billing](https://huggingface.co/settings/billing). Recuerda que para ejecutar los tests automatizados (`npm run test:monorepo`) no requieres saldo.
+- **`Service configuration error` (HTTP 500) en `wrangler dev` o producción:** Verifica que `DATABASE_URL` esté definido en `.dev.vars` (en local) o cargado con `npx wrangler secret put DATABASE_URL` (en producción).
+- **`wrangler dev` no conecta con Workers AI (`env.AI`):** Ejecuta `npx wrangler login` para autenticar tu sesión local de Wrangler con tu cuenta de Cloudflare.
+- **El frontend en build de producción sigue apuntando a `localhost:3000`:** Revisa si existe un archivo `frontend/.env` local con una URL antigua y déjalo con `VITE_API_BASE_URL=` vacío antes de correr `npm run build:frontend`.
+- **Migraciones o `test:cf` no encuentran variables:** Estos comandos corren en Node.js fuera de Wrangler y leen `backend/.env` (ver [`backend/.env.example`](./backend/.env.example)).

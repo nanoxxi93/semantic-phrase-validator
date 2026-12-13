@@ -1,7 +1,4 @@
 import { z } from 'zod';
-import { loadDotEnv } from './loadDotEnv.js';
-
-loadDotEnv();
 
 export const envSchema = z
   .object({
@@ -21,38 +18,26 @@ export const envSchema = z
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
     RATE_LIMIT_INFERENCE_MAX: z.coerce.number().int().positive().default(30),
     RATE_LIMIT_READ_MAX: z.coerce.number().int().positive().default(100),
-    CORS_ORIGINS: z.string().default('http://localhost:5173,http://localhost:3000'),
-  })
-  .superRefine((data, ctx) => {
-    if (data.EMBEDDING_PROVIDER === 'cloudflare') {
-      if (!data.CLOUDFLARE_ACCOUNT_ID || data.CLOUDFLARE_ACCOUNT_ID.trim().length === 0) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['CLOUDFLARE_ACCOUNT_ID'],
-          message: 'CLOUDFLARE_ACCOUNT_ID is required when EMBEDDING_PROVIDER is "cloudflare"',
-        });
-      }
-      if (!data.CLOUDFLARE_API_TOKEN || data.CLOUDFLARE_API_TOKEN.trim().length === 0) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['CLOUDFLARE_API_TOKEN'],
-          message: 'CLOUDFLARE_API_TOKEN is required when EMBEDDING_PROVIDER is "cloudflare"',
-        });
-      }
-    } else {
-      if (!data.HF_TOKEN || data.HF_TOKEN.trim().length === 0) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['HF_TOKEN'],
-          message: 'HF_TOKEN is required when EMBEDDING_PROVIDER is "huggingface"',
-        });
-      }
-    }
+    CORS_ORIGINS: z
+      .string()
+      .default('https://semantic-phrase-validator.harima.top,http://localhost:5173,http://localhost:8787'),
   });
 
-export type Env = z.infer<typeof envSchema>;
+export type EnvConfig = z.infer<typeof envSchema>;
+export type Env = EnvConfig;
 
-export function validateEnv(rawEnv: NodeJS.ProcessEnv = process.env): Env {
+export interface ValidateEnvOptions {
+  hasAiBinding?: boolean;
+}
+
+/**
+ * Validates raw environment bindings/variables with Zod without reading process.env or filesystem.
+ * When `hasAiBinding` is true (Cloudflare Worker with `env.AI`), REST credentials are optional.
+ */
+export function validateEnv(
+  rawEnv: object,
+  options?: ValidateEnvOptions
+): EnvConfig {
   const parsed = envSchema.safeParse(rawEnv);
 
   if (!parsed.success) {
@@ -62,7 +47,29 @@ export function validateEnv(rawEnv: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(`Environment validation failed:\n${errorDetails}`);
   }
 
-  return parsed.data;
-}
+  const data = parsed.data;
+  const issues: string[] = [];
 
-export const env = validateEnv();
+  if (data.EMBEDDING_PROVIDER === 'cloudflare') {
+    if (!options?.hasAiBinding) {
+      if (!data.CLOUDFLARE_ACCOUNT_ID || data.CLOUDFLARE_ACCOUNT_ID.trim().length === 0) {
+        issues.push(
+          '  - CLOUDFLARE_ACCOUNT_ID: CLOUDFLARE_ACCOUNT_ID is required when EMBEDDING_PROVIDER is "cloudflare"'
+        );
+      }
+      if (!data.CLOUDFLARE_API_TOKEN || data.CLOUDFLARE_API_TOKEN.trim().length === 0) {
+        issues.push(
+          '  - CLOUDFLARE_API_TOKEN: CLOUDFLARE_API_TOKEN is required when EMBEDDING_PROVIDER is "cloudflare"'
+        );
+      }
+    }
+  } else if (!data.HF_TOKEN || data.HF_TOKEN.trim().length === 0) {
+    issues.push('  - HF_TOKEN: HF_TOKEN is required when EMBEDDING_PROVIDER is "huggingface"');
+  }
+
+  if (issues.length > 0) {
+    throw new Error(`Environment validation failed:\n${issues.join('\n')}`);
+  }
+
+  return data;
+}

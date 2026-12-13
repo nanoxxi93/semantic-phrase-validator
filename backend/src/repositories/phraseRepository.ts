@@ -1,6 +1,6 @@
 import { eq, desc, count, sql, and } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
-import { db } from '../db/index.js';
+import { alias, type PgDatabase, type PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import type * as schema from '../db/schema.js';
 import { phrases } from '../db/schema.js';
 import type {
   PhraseRepositoryInterface,
@@ -12,8 +12,10 @@ import type {
   SimilarPhraseSummary,
 } from './phraseRepository.interface.js';
 
+export type PhraseDatabase = PgDatabase<PgQueryResultHKT, typeof schema>;
+
 export class PhraseRepository implements PhraseRepositoryInterface {
-  constructor(private readonly database = db) {}
+  constructor(private readonly database: PhraseDatabase) {}
 
   async create(data: CreatePhraseData): Promise<PhraseListItem> {
     const [inserted] = await this.database

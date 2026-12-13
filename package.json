@@ -7,9 +7,12 @@
     "frontend"
   ],
   "scripts": {
-    "dev": "concurrently -n \"backend,frontend\" -c \"blue,green\" \"npm run dev:backend\" \"npm run dev:frontend\"",
-    "dev:backend": "npm --prefix backend run dev",
+    "dev": "concurrently -n \"worker,frontend\" -c \"blue,green\" \"npm run dev:worker\" \"npm run dev:frontend\"",
+    "dev:worker": "wrangler dev --port 8787",
+    "dev:backend": "wrangler dev --port 8787",
     "dev:frontend": "npm --prefix frontend run dev",
+    "cf:types": "wrangler types backend/worker-configuration.d.ts --include-runtime=false",
+    "cf:deploy:dry": "npm run build:frontend && wrangler deploy --dry-run",
     "db:migrate": "npm --prefix backend run db:migrate",
     "test": "npm --prefix backend run test",
     "test:unit": "npm --prefix backend run test:unit",
@@ -26,6 +29,7 @@
     "check:constitution": "python scripts/check_constitution.py"
   },
   "devDependencies": {
-    "concurrently": "^10.0.6"
+    "concurrently": "^10.0.6",
+    "wrangler": "^4.173.1"
   }
 }

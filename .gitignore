@@ -5,6 +5,9 @@
 .env
 .env.*
 !.env.example
+.dev.vars
+.dev.vars.*
+.wrangler/
 
 # Node.js / Monorepo / Vite / Vitest
 node_modules/

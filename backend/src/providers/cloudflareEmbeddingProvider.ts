@@ -3,10 +3,23 @@ import { EmptyTextError } from '../errors/EmptyTextError.js';
 import { ExternalAIProviderError } from '../errors/ExternalAIProviderError.js';
 import { InvalidEmbeddingResponseError } from '../errors/InvalidEmbeddingResponseError.js';
 
+export type SupportedWorkersAiEmbeddingModel =
+  | '@cf/baai/bge-m3'
+  | '@cf/baai/bge-large-en-v1.5';
+
+export interface WorkersAiBinding {
+  run(
+    model: SupportedWorkersAiEmbeddingModel,
+    inputs: { text: string[] },
+    options?: { gateway?: { id: string } }
+  ): Promise<unknown>;
+}
+
 export interface CloudflareEmbeddingProviderOptions {
   model?: string;
   gatewayId?: string;
   fetchClient?: typeof fetch;
+  ai?: WorkersAiBinding;
 }
 
 export class CloudflareEmbeddingProvider implements EmbeddingProvider {
@@ -19,6 +32,7 @@ export class CloudflareEmbeddingProvider implements EmbeddingProvider {
   private readonly apiToken: string;
   private readonly gatewayId?: string;
   private readonly fetchClient: typeof fetch;
+  private readonly ai?: WorkersAiBinding;
 
   constructor(
     accountId: string,
@@ -36,7 +50,18 @@ export class CloudflareEmbeddingProvider implements EmbeddingProvider {
       this.modelIdentifier = options?.model ?? '@cf/baai/bge-m3';
       this.gatewayId = options?.gatewayId;
       this.fetchClient = fetchClient ?? options?.fetchClient ?? fetch;
+      this.ai = options?.ai;
     }
+  }
+
+  public static fromBinding(
+    ai: WorkersAiBinding,
+    options?: Omit<CloudflareEmbeddingProviderOptions, 'ai' | 'fetchClient'>
+  ): CloudflareEmbeddingProvider {
+    return new CloudflareEmbeddingProvider('', '', {
+      ...options,
+      ai,
+    });
   }
 
   public async generateEmbedding(text: string): Promise<number[]> {
@@ -45,6 +70,52 @@ export class CloudflareEmbeddingProvider implements EmbeddingProvider {
       throw new EmptyTextError();
     }
 
+    if (this.ai) {
+      return this.generateWithBinding(normalized, this.ai);
+    }
+
+    return this.generateWithRest(normalized);
+  }
+
+  private async generateWithBinding(normalized: string, ai: WorkersAiBinding): Promise<number[]> {
+    const gatewayId = this.gatewayId?.trim();
+    const runOptions = gatewayId ? { gateway: { id: gatewayId } } : undefined;
+    const model =
+      this.modelIdentifier === '@cf/baai/bge-large-en-v1.5'
+        ? '@cf/baai/bge-large-en-v1.5'
+        : '@cf/baai/bge-m3';
+
+    let attempts = 0;
+    while (attempts <= CloudflareEmbeddingProvider.MAX_RETRIES) {
+      try {
+        const data = await ai.run(model, { text: [normalized] }, runOptions);
+        return this.parseAndValidateResponse(data);
+      } catch (err: unknown) {
+        if (err instanceof EmptyTextError || err instanceof InvalidEmbeddingResponseError) {
+          throw err;
+        }
+        if (err instanceof ExternalAIProviderError) {
+          throw err;
+        }
+
+        attempts++;
+        if (attempts <= CloudflareEmbeddingProvider.MAX_RETRIES) {
+          await this.delay(200 * attempts);
+          continue;
+        }
+
+        const rawMessage =
+          (err as Error)?.message || 'Unknown error while invoking Workers AI binding';
+        throw new ExternalAIProviderError(rawMessage);
+      }
+    }
+
+    throw new ExternalAIProviderError(
+      'Failed to generate embedding from Cloudflare Workers AI binding after retries.'
+    );
+  }
+
+  private async generateWithRest(normalized: string): Promise<number[]> {
     const url = `https://api.cloudflare.com/client/v4/accounts/${this.accountId}/ai/run`;
     const headers: Record<string, string> = {
       'Authorization': `Bearer ${this.apiToken}`,
@@ -131,14 +202,15 @@ export class CloudflareEmbeddingProvider implements EmbeddingProvider {
   }
 
   private parseAndValidateResponse(response: unknown): number[] {
-    const cfResult = (response as { result?: { data?: unknown } })?.result;
-    if (!cfResult || !cfResult.data) {
+    const restData = (response as { result?: { data?: unknown } })?.result?.data;
+    const bindingData = (response as { data?: unknown })?.data;
+    let rawVector: unknown = restData ?? bindingData;
+
+    if (!rawVector) {
       throw new InvalidEmbeddingResponseError(
         'Malformed Cloudflare Workers AI response: missing result.data field.'
       );
     }
-
-    let rawVector: unknown = cfResult.data;
 
     // Tolerant unpacking: Handle 2D tensor [[...]] from batched input
     if (Array.isArray(rawVector) && rawVector.length >= 1 && Array.isArray(rawVector[0])) {
