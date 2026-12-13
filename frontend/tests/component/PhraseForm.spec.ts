@@ -208,4 +208,57 @@ describe('PhraseForm component', () => {
 
     expect(createSpy).toHaveBeenCalledWith('Phrase for CF', false, '@cf/baai/bge-m3');
   });
+
+  it('clears stale validation feedback when selectedModel changes', async () => {
+    vi.spyOn(phraseService, 'validatePhrase').mockResolvedValueOnce({
+      isDuplicate: false,
+      similarityScore: 0.25,
+      threshold: 0.8,
+      similarPhrase: null,
+    });
+
+    const wrapper = mount(PhraseForm, {
+      props: {
+        selectedModel: '@cf/baai/bge-m3',
+      },
+    });
+
+    const textarea = wrapper.find('textarea#phrase-input');
+    await textarea.setValue('Check model switch');
+
+    await wrapper.findAll('button')[0].trigger('click');
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(wrapper.text()).toContain('Frase semánticamente única');
+
+    await wrapper.setProps({
+      selectedModel: 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2',
+    });
+
+    expect(wrapper.text()).not.toContain('Frase semánticamente única');
+    expect((textarea.element as HTMLTextAreaElement).value).toBe('Check model switch');
+  });
+
+  it('disables inference and offers switching to active model when selectedModel is unavailable on server', async () => {
+    const wrapper = mount(PhraseForm, {
+      props: {
+        selectedModel: '@cf/baai/bge-m3',
+        activeModelId: 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2',
+        availableModels: ['sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2'],
+      },
+    });
+
+    const textarea = wrapper.find('textarea#phrase-input');
+    await textarea.setValue('Valid text');
+
+    expect(wrapper.text()).toContain('Usar modelo activo');
+
+    const buttons = wrapper.findAll('button');
+    // Button 0: Usar modelo activo, Button 1: Validar similitud, Button 2: Guardar frase
+    expect(buttons[1].attributes('disabled')).toBeDefined();
+    expect(buttons[2].attributes('disabled')).toBeDefined();
+
+    await buttons[0].trigger('click');
+    expect(wrapper.emitted('select-active-model')).toBeTruthy();
+  });
 });

@@ -1,20 +1,7 @@
 import { z } from 'zod';
-import dotenv from 'dotenv';
-import path from 'path';
-import fs from 'fs';
+import { loadDotEnv } from './loadDotEnv.js';
 
-const candidatePaths = [
-  path.resolve(process.cwd(), '.env'),
-  path.resolve(process.cwd(), 'backend', '.env'),
-  path.resolve(process.cwd(), '..', '.env'),
-];
-
-for (const envPath of candidatePaths) {
-  if (fs.existsSync(envPath)) {
-    dotenv.config({ path: envPath });
-    break;
-  }
-}
+loadDotEnv();
 
 export const envSchema = z
   .object({

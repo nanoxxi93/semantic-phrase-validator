@@ -126,13 +126,23 @@ export function createApp(options?: AppOptions): express.Express {
   const phraseController = new PhraseController(phraseService);
 
   // 8. Active model information endpoint
-  const activeProvider = env.EMBEDDING_PROVIDER ?? 'huggingface';
-  const dimension = defaultProvider.modelIdentifier.includes('bge-m3') ? 1024 : 384;
+  const activeProvider: 'cloudflare' | 'huggingface' =
+    defaultProvider instanceof CloudflareEmbeddingProvider ||
+    defaultProvider.modelIdentifier.startsWith('@cf/')
+      ? 'cloudflare'
+      : 'huggingface';
+  const dimension =
+    defaultProvider.dimension ??
+    (defaultProvider.modelIdentifier.includes('bge-m3') ||
+    defaultProvider.modelIdentifier.includes('bge-large')
+      ? 1024
+      : 384);
   const modelController = new ModelController({
     provider: activeProvider,
     modelIdentifier: defaultProvider.modelIdentifier,
     dimension,
     threshold,
+    availableModels: Array.from(providers.keys()),
   });
   app.get('/api/model', readLimiter, modelController.getModelInfo);
 

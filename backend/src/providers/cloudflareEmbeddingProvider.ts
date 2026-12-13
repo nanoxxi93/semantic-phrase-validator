@@ -10,14 +10,15 @@ export interface CloudflareEmbeddingProviderOptions {
 }
 
 export class CloudflareEmbeddingProvider implements EmbeddingProvider {
+  public static readonly EXPECTED_DIMENSION = 1024;
+  private static readonly MAX_RETRIES = 2;
+  private static readonly TIMEOUT_MS = 8000;
   public readonly modelIdentifier: string;
+  public readonly dimension = CloudflareEmbeddingProvider.EXPECTED_DIMENSION;
   private readonly accountId: string;
   private readonly apiToken: string;
   private readonly gatewayId?: string;
   private readonly fetchClient: typeof fetch;
-  public static readonly EXPECTED_DIMENSION = 1024;
-  private static readonly MAX_RETRIES = 2;
-  private static readonly TIMEOUT_MS = 8000;
 
   constructor(
     accountId: string,

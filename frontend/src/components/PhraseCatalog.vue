@@ -10,16 +10,19 @@ const props = withDefaults(
   defineProps<{
     selectedModel?: string;
     activeModelId?: string;
+    ready?: boolean;
   }>(),
   {
     selectedModel: DEFAULT_MODEL_ID,
     activeModelId: DEFAULT_MODEL_ID,
+    ready: true,
   }
 );
 
 const {
   phrases,
   pagination,
+  selectedModel: catalogSelectedModel,
   activeFilter,
   isLoading,
   errorState,
@@ -31,8 +34,24 @@ const {
 } = usePhraseCatalog(props.selectedModel);
 
 watch(
-  () => props.selectedModel,
-  (newModel) => {
+  [() => props.ready, () => props.selectedModel],
+  ([isReady, newModel], [wasReady]) => {
+    if (!isReady) {
+      if (newModel) {
+        catalogSelectedModel.value = newModel;
+      }
+      return;
+    }
+
+    if (!wasReady) {
+      if (newModel && catalogSelectedModel.value !== newModel) {
+        catalogSelectedModel.value = newModel;
+        pagination.value.page = 1;
+      }
+      fetchCatalog();
+      return;
+    }
+
     if (newModel) {
       setSelectedModel(newModel);
     }
@@ -40,7 +59,9 @@ watch(
 );
 
 onMounted(() => {
-  fetchCatalog();
+  if (props.ready) {
+    fetchCatalog();
+  }
 });
 
 defineExpose({

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { usePhraseValidation } from '../composables/usePhraseValidation.js';
 import ValidationResultCard from './ValidationResultCard.vue';
 import DuplicateAlertCard from './DuplicateAlertCard.vue';
@@ -9,13 +9,21 @@ import type { PhraseListItem } from '../types/phrase.js';
 const props = defineProps<{
   selectedModel?: string;
   activeModelId?: string;
+  availableModels?: string[];
 }>();
 
 const emit = defineEmits<{
   (e: 'phrase-saved', phrase: PhraseListItem): void;
+  (e: 'select-active-model'): void;
 }>();
 
 const currentModel = computed(() => props.selectedModel ?? props.activeModelId);
+const isInferenceAvailable = computed(() => {
+  if (!props.availableModels || props.availableModels.length === 0 || !currentModel.value) {
+    return true;
+  }
+  return props.availableModels.includes(currentModel.value);
+});
 
 const {
   phraseText,
@@ -32,7 +40,16 @@ const {
   savePhrase,
   confirmDuplicateSave,
   cancelDuplicate,
+  clearValidationState,
 } = usePhraseValidation();
+
+const canRunInference = computed(() => canSubmit.value && isInferenceAvailable.value);
+
+watch(currentModel, (newModel, oldModel) => {
+  if (newModel !== oldModel) {
+    clearValidationState();
+  }
+});
 
 const onValidate = async () => {
   await validatePhrase(currentModel.value);
@@ -143,6 +160,24 @@ const onConfirmDuplicate = async () => {
         :status-code="errorState?.statusCode"
       />
 
+      <!-- Aviso de solo lectura cuando el modelo seleccionado no tiene credenciales en el servidor -->
+      <div
+        v-if="!isInferenceAvailable"
+        class="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+      >
+        <span>
+          El modelo seleccionado no está configurado en el servidor para inferencia; puedes consultar su catálogo histórico o cambiar al modelo activo.
+        </span>
+        <button
+          v-if="activeModelId"
+          type="button"
+          @click="$emit('select-active-model')"
+          class="self-start sm:self-auto shrink-0 px-3 py-1.5 rounded-lg font-semibold bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 transition cursor-pointer"
+        >
+          Usar modelo activo
+        </button>
+      </div>
+
       <!-- Barra de acciones -->
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-slate-100">
         <p class="text-xs text-slate-500 flex items-center gap-1.5">
@@ -155,11 +190,11 @@ const onConfirmDuplicate = async () => {
         <div class="flex items-center gap-2.5 self-end sm:self-auto">
           <button
             type="button"
-            :disabled="!canSubmit"
+            :disabled="!canRunInference"
             @click="onValidate"
             :class="[
               'inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition cursor-pointer',
-              !canSubmit && (uiState !== 'VALIDATING' || showValidationSkeleton)
+              !canRunInference && (uiState !== 'VALIDATING' || showValidationSkeleton)
                 ? 'opacity-50 cursor-not-allowed'
                 : '',
             ]"
@@ -187,7 +222,7 @@ const onConfirmDuplicate = async () => {
 
           <button
             type="button"
-            :disabled="!canSubmit"
+            :disabled="!canRunInference"
             @click="onDirectSave"
             class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >

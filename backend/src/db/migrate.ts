@@ -1,7 +1,18 @@
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { db, pool } from './index.js';
+import pg from 'pg';
+import { z } from 'zod';
+import { loadDotEnv } from '../config/loadDotEnv.js';
 
 export async function runMigrations(): Promise<void> {
+  loadDotEnv();
+  const { DATABASE_URL } = z
+    .object({ DATABASE_URL: z.string().min(1, 'DATABASE_URL is required') })
+    .parse(process.env);
+
+  const pool = new pg.Pool({ connectionString: DATABASE_URL });
+  const db = drizzle(pool);
+
   try {
     await migrate(db, { migrationsFolder: './src/db/migrations' });
   } finally {

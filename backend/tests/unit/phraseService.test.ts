@@ -30,6 +30,7 @@ describe('PhraseService Unit Tests', () => {
         const item: PhraseListItem = {
           id: 'uuid-' + (createdItems.length + 1),
           text: data.text,
+          embeddingModel: data.embeddingModel,
           validationStatus: data.validationStatus,
           similarityScore: data.similarityScore,
           similarToId: data.similarToId,
@@ -43,6 +44,7 @@ describe('PhraseService Unit Tests', () => {
           id: item.id,
           text: item.text,
           embedding: data.embedding,
+          embeddingModel: data.embeddingModel,
         });
         return item;
       }),
@@ -75,6 +77,7 @@ describe('PhraseService Unit Tests', () => {
         id: 'existing-1',
         text: 'comprar leche fresca',
         embedding: dummyVec,
+        embeddingModel: mockProvider.modelIdentifier,
       });
 
       const providerSpy = vi.spyOn(mockProvider, 'generateEmbedding');
@@ -126,6 +129,7 @@ describe('PhraseService Unit Tests', () => {
         id: 'id-1',
         text: 'frase existente',
         embedding: vec1,
+        embeddingModel: mockProvider.modelIdentifier,
       });
 
       const result = await phraseService.validatePhrase('frase entrante');
@@ -147,6 +151,7 @@ describe('PhraseService Unit Tests', () => {
         id: 'id-1',
         text: 'frase original',
         embedding: vec,
+        embeddingModel: mockProvider.modelIdentifier,
       });
 
       const result = await phraseService.validatePhrase('frase parabola');
@@ -167,6 +172,7 @@ describe('PhraseService Unit Tests', () => {
         id: 'id-exact',
         text: 'pagar recibo de luz',
         embedding: vec,
+        embeddingModel: mockProvider.modelIdentifier,
       });
 
       await expect(
@@ -180,6 +186,7 @@ describe('PhraseService Unit Tests', () => {
         id: 'id-exact',
         text: 'pagar recibo de luz',
         embedding: vec,
+        embeddingModel: mockProvider.modelIdentifier,
       });
 
       const providerSpy = vi.spyOn(mockProvider, 'generateEmbedding');
@@ -198,6 +205,7 @@ describe('PhraseService Unit Tests', () => {
         id: 'id-similar',
         text: 'comprar pan fresco',
         embedding: vec,
+        embeddingModel: mockProvider.modelIdentifier,
       });
 
       mockProvider.registerFixture('adquirir pan del dia', vec); // similarity 1.0
@@ -213,6 +221,7 @@ describe('PhraseService Unit Tests', () => {
         id: 'id-similar',
         text: 'comprar pan fresco',
         embedding: vec,
+        embeddingModel: mockProvider.modelIdentifier,
       });
 
       mockProvider.registerFixture('adquirir pan del dia', vec);

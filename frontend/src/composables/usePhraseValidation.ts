@@ -112,6 +112,13 @@ export const usePhraseValidation = () => {
     errorState.value = null;
   };
 
+  const clearValidationState = (): void => {
+    clearSkeletonTimer();
+    uiState.value = 'IDLE';
+    validationResult.value = null;
+    errorState.value = null;
+  };
+
   const savePhrase = async (
     onSuccess?: (created: PhraseListItem) => void,
     model?: string
@@ -191,6 +198,7 @@ export const usePhraseValidation = () => {
     savePhrase,
     confirmDuplicateSave,
     cancelDuplicate,
+    clearValidationState,
     reset,
   };
 };

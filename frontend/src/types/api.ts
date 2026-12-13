@@ -45,4 +45,5 @@ export interface ActiveModelInfo {
   modelIdentifier: string;
   dimension: number;
   threshold: number;
+  availableModels?: string[];
 }

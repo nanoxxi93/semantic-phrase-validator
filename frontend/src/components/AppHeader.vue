@@ -5,11 +5,13 @@ withDefaults(
   defineProps<{
     selectedModel?: string;
     activeModelId?: string;
+    availableModels?: string[];
     thresholdPercentage?: string;
   }>(),
   {
     selectedModel: DEFAULT_MODEL_ID,
     activeModelId: DEFAULT_MODEL_ID,
+    availableModels: undefined,
     thresholdPercentage: '80.0%',
   }
 );
@@ -54,7 +56,7 @@ defineEmits<{
               :key="model.id"
               :value="model.id"
             >
-              {{ model.name }} {{ model.id === activeModelId ? '✓ (Activo)' : '' }}
+              {{ model.name }} {{ model.id === activeModelId ? '✓ (Activo)' : (availableModels && !availableModels.includes(model.id) ? '(Solo catálogo)' : '') }}
             </option>
           </select>
         </div>

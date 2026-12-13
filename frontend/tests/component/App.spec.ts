@@ -57,6 +57,7 @@ describe('App component integration', () => {
     const createdPhrase = {
       id: 'p-new',
       text: 'Newly saved sentence',
+      embeddingModel: '@cf/baai/bge-m3',
       validationStatus: 'UNIQUE' as const,
       similarityScore: null,
       similarToId: null,
@@ -70,5 +71,36 @@ describe('App component integration', () => {
 
     // Must have invoked listPhrases again to refresh catalog
     expect(listSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for getActiveModel before initial catalog fetch so only the server model is queried', async () => {
+    vi.spyOn(phraseService, 'checkHealth').mockResolvedValueOnce({
+      status: 'healthy',
+      timestamp: new Date().toISOString(),
+    });
+
+    vi.spyOn(phraseService, 'getActiveModel').mockResolvedValueOnce({
+      provider: 'huggingface',
+      modelIdentifier: 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2',
+      dimension: 384,
+      threshold: 0.8,
+      availableModels: ['sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2'],
+    });
+
+    const listSpy = vi.spyOn(phraseService, 'listPhrases').mockResolvedValueOnce({
+      items: [],
+      pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
+    });
+
+    mount(App);
+    await new Promise((r) => setTimeout(r, 15));
+
+    expect(listSpy).toHaveBeenCalledTimes(1);
+    expect(listSpy).toHaveBeenCalledWith(
+      1,
+      10,
+      undefined,
+      'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2'
+    );
   });
 });

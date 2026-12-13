@@ -11,6 +11,8 @@ import type { ActiveModelInfo } from './types/api.js';
 const catalogRef = ref<InstanceType<typeof PhraseCatalog> | null>(null);
 const activeModelInfo = ref<ActiveModelInfo | null>(null);
 const selectedModel = ref<string>(DEFAULT_MODEL_ID);
+const availableModels = ref<string[] | undefined>(undefined);
+const isModelResolved = ref(false);
 
 const activeModelId = computed(() => {
   return activeModelInfo.value?.modelIdentifier ?? DEFAULT_MODEL_ID;
@@ -34,8 +36,11 @@ onMounted(async () => {
     const modelData = await phraseService.getActiveModel();
     activeModelInfo.value = modelData;
     selectedModel.value = modelData.modelIdentifier;
+    availableModels.value = modelData.availableModels;
   } catch {
     // If backend /api/model is temporarily unavailable, gracefully preserve defaults (CE-9)
+  } finally {
+    isModelResolved.value = true;
   }
 });
 </script>
@@ -45,6 +50,7 @@ onMounted(async () => {
     <AppHeader
       :selected-model="selectedModel"
       :active-model-id="activeModelId"
+      :available-models="availableModels"
       :threshold-percentage="thresholdPercentage"
       @update:selected-model="selectedModel = $event"
     />
@@ -53,12 +59,15 @@ onMounted(async () => {
       <PhraseForm
         :selected-model="selectedModel"
         :active-model-id="activeModelId"
+        :available-models="availableModels"
         @phrase-saved="handlePhraseSaved"
+        @select-active-model="selectedModel = activeModelId"
       />
       <PhraseCatalog
         ref="catalogRef"
         :selected-model="selectedModel"
         :active-model-id="activeModelId"
+        :ready="isModelResolved"
       />
     </main>
   </div>

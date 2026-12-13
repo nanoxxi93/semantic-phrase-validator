@@ -532,10 +532,33 @@ describe('Phrases REST API Integration Tests', () => {
       expect(response.status).toBe(200);
       expect(response.body.success).toBe(true);
       expect(response.body.data).toMatchObject({
-        provider: expect.any(String),
-        modelIdentifier: expect.any(String),
-        dimension: expect.any(Number),
+        provider: 'huggingface',
+        modelIdentifier: 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2',
+        dimension: 384,
         threshold: 0.8,
+        availableModels: expect.arrayContaining([
+          'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2',
+        ]),
+      });
+
+      const cfMockProvider = new MockEmbeddingProvider({
+        dimension: 1024,
+        modelIdentifier: '@cf/baai/bge-m3',
+      });
+      const cfApp = createApp({
+        phraseRepository: repository,
+        embeddingProvider: cfMockProvider,
+        embeddingCache: new InMemoryEmbeddingCache(),
+        disableRateLimit: true,
+      });
+
+      const cfResponse = await request(cfApp).get('/api/model');
+      expect(cfResponse.status).toBe(200);
+      expect(cfResponse.body.data).toMatchObject({
+        provider: 'cloudflare',
+        modelIdentifier: '@cf/baai/bge-m3',
+        dimension: 1024,
+        availableModels: expect.arrayContaining(['@cf/baai/bge-m3']),
       });
     });
   });

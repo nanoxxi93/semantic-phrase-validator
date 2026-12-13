@@ -5,6 +5,7 @@ export interface ModelInfo {
   modelIdentifier: string;
   dimension: number;
   threshold: number;
+  availableModels: string[];
 }
 
 /**

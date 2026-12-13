@@ -9,7 +9,7 @@ export interface MockEmbeddingProviderOptions {
 
 export class MockEmbeddingProvider implements EmbeddingProvider {
   public readonly modelIdentifier: string;
-  private readonly dimension: number;
+  public readonly dimension: number;
   private readonly fixtures: Map<string, number[]> = new Map();
 
   constructor(options?: MockEmbeddingProviderOptions) {

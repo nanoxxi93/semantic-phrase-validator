@@ -5,6 +5,11 @@ export interface EmbeddingProvider {
   readonly modelIdentifier: string;
 
   /**
+   * Optional vector dimension exposed by the provider (e.g. 1024 or 384)
+   */
+  readonly dimension?: number;
+
+  /**
    * Generates a dense numerical vector representing the semantic meaning of the text.
    *
    * @param text The input phrase to vectorize (will be normalized)

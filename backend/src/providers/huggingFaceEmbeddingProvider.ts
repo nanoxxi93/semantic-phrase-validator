@@ -5,11 +5,12 @@ import { ExternalAIProviderError } from '../errors/ExternalAIProviderError.js';
 import { InvalidEmbeddingResponseError } from '../errors/InvalidEmbeddingResponseError.js';
 
 export class HuggingFaceEmbeddingProvider implements EmbeddingProvider {
-  public readonly modelIdentifier: string;
-  private readonly hf: HfInference;
-  private readonly model: string;
   private static readonly EXPECTED_DIMENSION = 384;
   private static readonly MAX_RETRIES = 2;
+  public readonly modelIdentifier: string;
+  public readonly dimension = HuggingFaceEmbeddingProvider.EXPECTED_DIMENSION;
+  private readonly hf: HfInference;
+  private readonly model: string;
 
   constructor(
     token: string,
