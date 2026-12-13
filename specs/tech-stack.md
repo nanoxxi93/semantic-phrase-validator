@@ -1,6 +1,6 @@
 # Tech Stack
 
-> **Estado:** Fase 1 completada (001-core-semantic-engine implementado y validado)
+> **Estado:** Fase 6 en curso (006-cloudflare-workers-hono-migration — unificación en Cloudflare Workers + Hono + Static Assets)
 
 ## 1. Restricciones de plataforma que definen la arquitectura
 
@@ -8,7 +8,7 @@
 El proyecto se organiza como un monorepo cohesionado que aloja `/backend` y `/frontend`, permitiendo una gestión unificada de scripts, tipos de dominio compartidos y pipelines de integración continua, manteniendo a la vez un desacoplamiento estricto de despliegue y runtime.
 
 ### Plataforma y Ecosistema
-- **Backend:** Runtime Node.js (v24+) con Express.js y TypeScript en modo estricto. Garantiza alto rendimiento en I/O asíncrono para llamadas a servicios externos de IA y acceso a bases de datos relacionales.
+- **Backend:** Runtime Cloudflare Workers (Web Standard APIs) con Hono y TypeScript en modo estricto. Garantiza cero cold start en el edge, ejecución unificada junto a los assets estáticos y alto rendimiento en I/O asíncrono para llamadas a Workers AI y PostgreSQL vía HTTP.
 - **Frontend:** Single Page Application (SPA) desarrollada con Vue 3 (Composition API con sintaxis `<script setup>`), Vite como bundler ultrarrápido y Tailwind CSS para diseño visual declarativo y responsivo.
 - **Validación de Contratos:** Zod en Backend para validación estricta de esquemas de entrada en endpoints y variables de entorno, asegurando tipado estático inferido en tiempo de compilación.
 
@@ -19,29 +19,29 @@ El proyecto se organiza como un monorepo cohesionado que aloja `/backend` y `/fr
 | **Embeddings en el navegador (Transformers.js)** | Alto consumo de memoria y CPU en dispositivos cliente; descarga de cientos de megabytes de modelos en el navegador que degradan la experiencia de usuario y aumentan la latencia inicial. |
 | **Bases de datos vectoriales especializadas (Pinecone / Qdrant / Milvus)** | Sobrecarga de complejidad de infraestructura y costo para el volumen del MVP; PostgreSQL con Drizzle ORM y cálculo de similitud coseno en memoria de backend ofrece simplicidad, consistencia transaccional y rendimiento óptimo para el alcance definido. |
 | **Búsqueda por texto tradicional (PostgreSQL Full-Text Search / ILIKE)** | Solo compara lexemas y raíces léxicas, incapaz de entender paráfrasis o relaciones semánticas entre conceptos sin vocabulario compartido. |
-| **Next.js / Nuxt Fullstack SSR** | Se priorizó un backend REST desacoplado con Express para aislar limpiamente los proveedores de IA y permitir despliegues independientes en infraestructuras especializadas (Edge SPA + Container API). |
+| **Next.js / Nuxt Fullstack SSR** | Se priorizó un backend REST desacoplado con Hono sobre Web Standard APIs dentro del mismo Cloudflare Worker que sirve la SPA estática (`Workers Static Assets`), evitando cold starts y manteniendo el aislamiento limpio de proveedores de IA. |
 
 ## 2. Decisiones de Ingeniería Core
 
 | Decisión | Opción Elegida | Justificación |
 |---|---|---|
 | **Estructura de Repositorio** | Monorepo (`/backend`, `/frontend`) | Facilidad de versionado conjunto, consistencia en contratos y simplicidad de desarrollo local. |
-| **Servidor HTTP** | Express.js + TypeScript | Minimalismo, robustez probada, ecosistema maduro y control total sobre middlewares y ciclo de vida de peticiones. |
+| **Servidor HTTP** | Hono + TypeScript (Web Standard) | Framework ultraligero nativo para Cloudflare Workers (`Request`/`Response`), con `secureHeaders`, `cors` y manejo tipado de errores sin dependencias Node. |
 | **Validación de Datos** | Zod | Esquemas tipados seguros tanto para runtime (body parsing) como para compilación estática de TypeScript. |
-| **Capa de Persistencia** | PostgreSQL + Drizzle ORM | Schema-as-code con TypeScript nativo, migraciones SQL reproducibles con `drizzle-kit`, alta velocidad sin sobrecostes de abstracción pesada. |
+| **Capa de Persistencia** | PostgreSQL (Neon) + Drizzle ORM (`@neondatabase/serverless` + `drizzle-orm/neon-http`) | Driver serverless sobre HTTP compatible con Cloudflare Workers sin sockets TCP persistentes; `drizzle-kit` y `pg` (dev) mantienen migraciones locales reproducibles. |
 | **Almacenamiento Vectorial** | Columna `JSONB` en PostgreSQL con discriminador `embedding_model` | Almacena el vector numérico de coma flotante (384d en Hugging Face o 1024d en Cloudflare Workers AI) sin requerir extensiones complejas en la fase inicial, aislando el catálogo por modelo. |
 | **Proveedores de IA** | Hugging Face (`MiniLM-L12-v2`, 384d) y Cloudflare Workers AI (`@cf/baai/bge-m3`, 1024d) | Inferencia gestionada con soporte para capa gratuita de Cloudflare (10,000 neuronas/día) y selección dinámica por variable de entorno (`EMBEDDING_PROVIDER`). |
 | **Inversión de Dependencias** | Interfaz `EmbeddingProvider` | Desacopla la lógica de negocio de los SDKs/APIs externas, facilitando pruebas con mocks deterministas sin costo de red. |
 | **Framework Frontend** | Vue 3 + `<script setup>` | Reactividad declarativa de alto rendimiento, código conciso y desacoplamiento limpio mediante composables. |
 | **Estilizado UI** | Tailwind CSS | Clases utilitarias que aceleran la construcción de interfaces elegantes y consistentes sin hojas de estilo monolíticas. |
-| **Testing** | Vitest | Ejecución ultrarrápida compatible con módulos ESM, ideal tanto para pruebas unitarias de matemáticas vectoriales como para integración con supertest. |
+| **Testing** | Vitest | Ejecución ultrarrápida compatible con módulos ESM, ideal tanto para pruebas unitarias de matemáticas vectoriales como para integración Web Standard con `app.request()` de Hono. |
 
 ## 3. Arquitectura general
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │                                       FRONTEND                                         │
-│                      (Vue 3 + Vite + Tailwind CSS - Cloudflare Pages)                  │
+│                      (Vue 3 + Vite + Tailwind CSS - Workers Static Assets)                 │
 │                                                                                        │
 │   ┌───────────────────────────┐         ┌──────────────────────────────────────────┐   │
 │   │   Presentational Views    │ <=====> │        Composables / State Machine       │   │
@@ -53,7 +53,7 @@ El proyecto se organiza como un monorepo cohesionado que aloja `/backend` y `/fr
                                                                ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │                                       BACKEND                                          │
-│                         (Node.js + Express + TS - Fly.io)                              │
+│                         (Cloudflare Workers + Hono + TS - Same-Origin)                   │
 │                                                                                        │
 │   ┌────────────────────────────────────────────────────────────────────────────────┐   │
 │   │ Controllers (Routes: POST /validate, POST /phrases, GET /phrases)             │   │
@@ -105,10 +105,10 @@ El proyecto se organiza como un monorepo cohesionado que aloja `/backend` y `/fr
 | Área | Elección | Justificación |
 |---|---|---|
 | **Estructura** | Monorepo (`/backend`, `/frontend`) | Centraliza la configuración y el ciclo de vida sin duplicar repositorios. |
-| **Backend Runtime** | Node.js (v24+) | Ecosistema moderno con soporte nativo avanzado de TypeScript y APIs de red, excelente rendimiento en operaciones I/O y soporte ESM nativo. |
-| **Backend Framework** | Express.js + TypeScript | Framework minimalista, flexible y ampliamente probado para APIs REST livianas. |
+| **Backend Runtime** | Cloudflare Workers (Web Standard APIs) | Ejecución en el edge sin cold start, bindings nativos (`AI`, `ASSETS`, `ratelimits`) y unificación same-origin con el frontend en `semantic-phrase-validator.harima.top`. |
+| **Backend Framework** | Hono + TypeScript | Framework ultraligero basado en estándares Web (`fetch`), sin dependencias de Node.js ni sobrecarga de memoria. |
 | **Validación de Esquemas** | Zod | Inferencia estática de tipos en TypeScript y validación estricta de payloads en runtime. |
-| **ORM & Migraciones** | Drizzle ORM (`drizzle-orm`, `drizzle-kit`, `pg`) | Tipado SQL-like directo, migraciones predecibles en SQL puro y cero sobrecarga de instanciación. |
+| **ORM & Migraciones** | Drizzle ORM (`drizzle-orm/neon-http`, `@neondatabase/serverless`, `drizzle-kit`) | Consultas SQL sin estado vía HTTPS hacia Neon desde Workers y migraciones SQL reproducibles desde CLI. |
 | **Base de Datos** | PostgreSQL 17 | Motor relacional estándar con soporte nativo de tipos `JSONB`, transacciones ACID y alta confiabilidad (alineado con la versión LTS soportada por Supabase y la compatibilidad de Neon). |
 | **Modelo de Embeddings** | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Modelo de 384 dimensiones de Hugging Face optimizado para detectar paráfrasis en más de 50 idiomas con baja latencia. |
 | **Cliente de Inferencia** | `@huggingface/inference` | SDK oficial para comunicarse con la API de inferencia de Hugging Face. |
@@ -117,7 +117,7 @@ El proyecto se organiza como un monorepo cohesionado que aloja `/backend` y `/fr
 | **Diseño y Estilos** | Tailwind CSS | Construcción rápida de interfaces limpias mediante utility classes sin CSS redundante. |
 | **Test Runner** | Vitest | Suite de testing ultrarrápida con soporte para mocks de TypeScript y pruebas de integración supertest. |
 | **Infraestructura Local** | Docker Compose | Contenedor local reproducible de PostgreSQL para desarrollo y tests automatizados. |
-| **Infraestructura Producción** | Fly.io (API) + Neon/Supabase (PostgreSQL) + Cloudflare Pages (Frontend) | Despliegue moderno, escalable, con capa gratuita generosa y alta disponibilidad. |
+| **Infraestructura Producción** | Cloudflare Workers + Workers Static Assets (`semantic-phrase-validator.harima.top`) + Neon (`sa-east-1`) | Despliegue unificado same-origin a costo \$0, sin cold start y con binding nativo a Workers AI + AI Gateway. |
 
 ### Estructura de Módulos (Propuesta)
 
@@ -126,14 +126,14 @@ semantic-phrase-validator/
 ├── backend/
 │   ├── src/
 │   │   ├── config/              # Variables de entorno y configuración Zod
-│   │   ├── controllers/         # Controladores HTTP Express
+│   │   ├── controllers/         # Controladores HTTP Hono (Request/Response)
 │   │   ├── services/            # Lógica de negocio y evaluación de umbrales
 │   │   ├── repositories/        # Consultas y persistencia con Drizzle
-│   │   ├── providers/           # Cliente Hugging Face (implementa EmbeddingProvider)
+│   │   ├── providers/           # Clientes Workers AI (binding/REST) y Hugging Face
 │   │   ├── utils/               # Función pura de similitud coseno
-│   │   ├── db/                  # Esquemas de tablas Drizzle y migraciones
-│   │   ├── routes/              # Declaración de rutas de la API
-│   │   └── app.ts / index.ts    # Arranque y configuración de Express
+│   │   ├── db/                  # Esquemas Drizzle, factory neon-http y migraciones
+│   │   ├── routes/              # Declaración de rutas de la API en Hono
+│   │   └── app.ts / worker.ts   # Composition Root Hono y entrypoint Cloudflare Worker
 │   ├── tests/
 │   │   ├── unit/                # Tests de similitud coseno, umbral y providers
 │   │   └── integration/         # Tests de endpoints HTTP con mocks
@@ -159,7 +159,7 @@ semantic-phrase-validator/
 
 | Área | Herramienta | Configuración |
 |---|---|---|
-| **Tests Unitarios & Integración** | Vitest | Configurado en `/backend` para pruebas unitarias de vectores y pruebas de integración con `supertest`. |
+| **Tests Unitarios & Integración** | Vitest | Configurado en `/backend` y `/frontend` para pruebas unitarias, integración HTTP con `app.request()` de Hono y pruebas de componentes Vue. |
 | **Validación Estática** | TypeScript (`tsc --noEmit`) | Modo estricto activado (`"strict": true`) sin excepciones `any`. |
 | **Formato & Linters** | Prettier / ESLint | Estandarización de estilo de código y verificación de buenas prácticas. |
 | **Auditoría Constitucional** | `python scripts/check_constitution.py` | Análisis de cumplimiento de reglas de no-secretos y no-console.log. |

@@ -1,12 +1,14 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
-import pg from 'pg';
-import { env } from '../config/env.js';
+import { neon } from '@neondatabase/serverless';
+import { drizzle, type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import * as schema from './schema.js';
 
-const { Pool } = pg;
+export type AppDatabase = NeonHttpDatabase<typeof schema>;
 
-export const pool = new Pool({
-  connectionString: env.DATABASE_URL,
-});
-
-export const db = drizzle(pool, { schema });
+/**
+ * Creates a stateless Neon HTTP Drizzle client for a specific connection string.
+ * Designed for Cloudflare Workers per-request / per-env binding without top-level process.env access.
+ */
+export function createDb(databaseUrl: string): AppDatabase {
+  const sql = neon(databaseUrl);
+  return drizzle(sql, { schema });
+}

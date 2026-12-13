@@ -1,11 +1,19 @@
 import { describe, it, expect, beforeEach, afterAll, beforeAll } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { db, pool } from '../../src/db/index.js';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import pg from 'pg';
+import * as schema from '../../src/db/schema.js';
 import { phrases } from '../../src/db/schema.js';
-import { env } from '../../src/config/env.js';
+import { validateEnv } from '../../src/config/env.js';
+import { loadDotEnv } from '../../src/config/loadDotEnv.js';
 import { assertSafeTestDatabase } from '../helpers/assertSafeTestDatabase.js';
 
 describe('Database Integration Tests (PostgreSQL 17)', () => {
+  loadDotEnv();
+  const env = validateEnv(process.env);
+  const pool = new pg.Pool({ connectionString: env.DATABASE_URL });
+  const db = drizzle(pool, { schema });
+
   beforeAll(() => {
     assertSafeTestDatabase(env.DATABASE_URL, env.NODE_ENV);
   });

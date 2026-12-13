@@ -1,4 +1,4 @@
-import type { Request, Response } from 'express';
+import type { Context } from 'hono';
 
 export interface ModelInfo {
   provider: 'cloudflare' | 'huggingface';
@@ -15,10 +15,13 @@ export interface ModelInfo {
 export class ModelController {
   constructor(private readonly modelInfo: ModelInfo) {}
 
-  public getModelInfo = (_req: Request, res: Response): void => {
-    res.status(200).json({
-      success: true,
-      data: this.modelInfo,
-    });
+  public getModelInfo = (c: Context): Response => {
+    return c.json(
+      {
+        success: true,
+        data: this.modelInfo,
+      },
+      200
+    );
   };
 }

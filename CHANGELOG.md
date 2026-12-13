@@ -8,6 +8,27 @@ Categorías: **Añadido** (algo nuevo) · **Cambiado** (algo existente se compor
 
 ## [Sin publicar]
 
+### 2026-12-13
+
+#### Añadido
+- Migración del backend a **Cloudflare Workers** con **Hono** y unificación con el frontend bajo **Workers Static Assets** en `semantic-phrase-validator.harima.top` ([spec](specs/2026-12-13-006-cloudflare-workers-hono-migration/spec.md)):
+  - Entrypoint `backend/src/worker.ts` (`ExportedHandler<Env>`) con caché LRU por isolate, logs/traces estructurados (`observability`) y fallback a `env.ASSETS`.
+  - Configuración unificada en `wrangler.jsonc` (`run_worker_first: ["/api/*"]`, `single-page-application`, `custom_domain`, bindings `AI`, `ASSETS`, `INFERENCE_RATE_LIMITER` y `READ_RATE_LIMITER`) y tipos generados en `backend/worker-configuration.d.ts`.
+  - Soporte dual en `CloudflareEmbeddingProvider` para el binding nativo `env.AI` con AI Gateway (`gateway: { id }`), manteniendo el cliente REST para `npm run test:cf`.
+  - Suite unitaria HTTP Web Standard del Worker y Hono (`backend/tests/unit/app.test.ts`) y pruebas de resolución same-origin en frontend (`frontend/tests/unit/config/env.spec.ts`).
+  - Proxy `/api` en `frontend/vite.config.ts` y scripts de monorepo para desarrollo con `wrangler dev` + Vite (`dev`, `dev:worker`, `cf:types`, `cf:deploy:dry`).
+
+#### Cambiado
+- Reemplazo de Express (`express`, `helmet`, `cors`, `express-rate-limit`, `supertest`) por Hono (`hono`, `hono/secure-headers`, `hono/cors`, `hono/body-limit`) preservando exactamente rutas, validaciones Zod, códigos HTTP (`200/201/400/409/413/415/429/500/503`) y respuestas JSON canónicas.
+- Migración de `backend/src/db/index.ts` desde `pg` / `drizzle-orm/node-postgres` a `@neondatabase/serverless` + `drizzle-orm/neon-http` mediante `createDb(databaseUrl)` instanciado por request, manteniendo `pg` y `dotenv` en `devDependencies` para `drizzle-kit`, `migrate.ts` y tests locales.
+- Refactorización de `backend/src/config/env.ts` y `backend/src/controllers/phrase.schemas.ts` para validar el `env` del Worker sin `fs`, `path`, `dotenv` ni lecturas top-level de `process.env`.
+- Actualización de `frontend/src/config/env.ts` y `frontend/.env.example` para resolver `VITE_API_BASE_URL=""` o ausente a `"/api"` (same-origin).
+- Actualización de la documentación de gobernanza (`specs/constitution.md`, `specs/tech-stack.md`, `specs/roadmap.md`) y portales raíz (`README.md`, `CLAUDE.md`).
+
+#### Eliminado
+- Workflow de autodeploy a Fly.io (`.github/workflows/fly-deploy.yml`).
+- Entrypoint Node/Express `backend/src/index.ts` y dependencias de producción Node (`express`, `helmet`, `cors`, `express-rate-limit`, `supertest`).
+
 ### 2026-11-10
 
 #### Añadido

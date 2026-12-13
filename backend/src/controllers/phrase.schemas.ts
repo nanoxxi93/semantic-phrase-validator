@@ -10,14 +10,6 @@ export const ALLOWED_MODELS = [
 
 export type AllowedModel = (typeof ALLOWED_MODELS)[number];
 
-const configuredModels = Array.from(
-  new Set([
-    ...ALLOWED_MODELS,
-    ...(process.env.CLOUDFLARE_MODEL?.trim() ? [process.env.CLOUDFLARE_MODEL.trim()] : []),
-    ...(process.env.HF_MODEL?.trim() ? [process.env.HF_MODEL.trim()] : []),
-  ])
-) as [string, ...string[]];
-
 const phraseTextSchema = z
   .string({
     required_error: 'Phrase text is required',
@@ -27,44 +19,60 @@ const phraseTextSchema = z
   .min(1, 'Phrase cannot be empty')
   .max(280, 'Phrase cannot exceed 280 characters');
 
-const optionalModelSchema = z
-  .enum(configuredModels, {
-    errorMap: () => ({ message: `Model must be one of: ${configuredModels.join(', ')}` }),
-  })
-  .optional();
+function buildAllowedModels(extraModels: Array<string | undefined>): [string, ...string[]] {
+  const unique = Array.from(
+    new Set([
+      ...ALLOWED_MODELS,
+      ...extraModels.map((model) => model?.trim()).filter((model): model is string => Boolean(model)),
+    ])
+  );
+  return unique as [string, ...string[]];
+}
 
 /**
- * Zod validation schema for POST /api/phrases/validate.
- * Sanitizes input text via trim(), enforces length boundaries [1, 280],
- * and validates optional target model against ALLOWED_MODELS and configured env models.
+ * Builds Zod request validation schemas parameterized by configured embedding models.
+ * Avoids reading process.env at module evaluation time so Workers bindings remain isolated.
  */
-export const validatePhraseSchema = z.object({
-  text: phraseTextSchema,
-  model: optionalModelSchema,
-});
+export function createPhraseSchemas(extraModels: Array<string | undefined> = []) {
+  const configuredModels = buildAllowedModels(extraModels);
 
-/**
- * Zod validation schema for POST /api/phrases.
- * Sanitizes input text, accepts optional confirmDuplicate boolean flag,
- * and validates optional target model against ALLOWED_MODELS and configured env models.
- */
-export const createPhraseSchema = z.object({
-  text: phraseTextSchema,
-  confirmDuplicate: z.boolean().optional().default(false),
-  model: optionalModelSchema,
-});
+  const optionalModelSchema = z
+    .enum(configuredModels, {
+      errorMap: () => ({ message: `Model must be one of: ${configuredModels.join(', ')}` }),
+    })
+    .optional();
 
-/**
- * Zod validation schema for GET /api/phrases query parameters.
- * Validates integer page, bounded limit (max 100), optional status filter,
- * and restricts model filtering strictly to authorized models.
- */
-export const listPhrasesQuerySchema = z.object({
-  page: z.coerce.number().int().positive().default(1),
-  limit: z.coerce.number().int().positive().max(100).default(10),
-  status: z.enum(['UNIQUE', 'CONFIRMED_DUPLICATE']).optional(),
-  model: optionalModelSchema,
-});
+  const validatePhraseSchema = z.object({
+    text: phraseTextSchema,
+    model: optionalModelSchema,
+  });
+
+  const createPhraseSchema = z.object({
+    text: phraseTextSchema,
+    confirmDuplicate: z.boolean().optional().default(false),
+    model: optionalModelSchema,
+  });
+
+  const listPhrasesQuerySchema = z.object({
+    page: z.coerce.number().int().positive().default(1),
+    limit: z.coerce.number().int().positive().max(100).default(10),
+    status: z.enum(['UNIQUE', 'CONFIRMED_DUPLICATE']).optional(),
+    model: optionalModelSchema,
+  });
+
+  return {
+    validatePhraseSchema,
+    createPhraseSchema,
+    listPhrasesQuerySchema,
+  };
+}
+
+export type PhraseSchemas = ReturnType<typeof createPhraseSchemas>;
+
+const defaultSchemas = createPhraseSchemas();
+export const validatePhraseSchema = defaultSchemas.validatePhraseSchema;
+export const createPhraseSchema = defaultSchemas.createPhraseSchema;
+export const listPhrasesQuerySchema = defaultSchemas.listPhrasesQuerySchema;
 
 export type ValidatePhraseInput = z.infer<typeof validatePhraseSchema>;
 export type CreatePhraseInput = z.infer<typeof createPhraseSchema>;
